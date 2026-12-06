@@ -23,6 +23,7 @@ import { loadPdf, TextLayer } from './pdfjs.js';
 import { addAnnotation, restoreAnnotation, updateAnnotation, deleteAnnotation, db } from '../db.js';
 import { toast } from '../ui.jsx';
 import { t, useT } from '../i18n.js';
+import { ut } from '../i18n/ui.js';
 
 export const COLORS = [
   { id: 'yellow', value: '#ffd43b', labelKey: 'pdf.color.yellow' },
@@ -217,44 +218,46 @@ export default function PdfViewer({ pdf, page, setPage, annotations, pageBadges,
 
   return (
     <div className="pdf-viewer">
-      <div className="pdf-toolbar">
-        <button className={'icon-btn sm' + (showThumbs ? ' on' : '')} title={t('pdf.thumbsTip')} onClick={() => setShowThumbs((s) => !s)}>
+      <div className="pdf-toolbar" role="toolbar" aria-label={ut('ui.pdfTools')}>
+        <button className={'icon-btn sm' + (showThumbs ? ' on' : '')} title={t('pdf.thumbsTip')} aria-label={t('pdf.thumbsTip')} aria-pressed={showThumbs} onClick={() => setShowThumbs((s) => !s)}>
           <PanelLeft size={16} />
         </button>
         <span className="tb-sep" />
-        <div className="tool-group">
+        <div className="tool-group" role="group" aria-label={ut('ui.pdfTools')}>
           {TOOLS.map((tl) => (
-            <button key={tl.id} className={'icon-btn sm' + (tool === tl.id ? ' on' : '')} title={t(tl.labelKey)} onClick={() => setTool(tl.id)}>
+            <button key={tl.id} className={'icon-btn sm' + (tool === tl.id ? ' on' : '')} title={t(tl.labelKey)} aria-label={t(tl.labelKey)} aria-pressed={tool === tl.id} onClick={() => setTool(tl.id)}>
               <tl.icon size={16} />
             </button>
           ))}
         </div>
-        <div className="color-group">
+        <div className="color-group" role="group" aria-label={ut('ui.colors')}>
           {COLORS.map((c) => (
             <button
               key={c.id}
               className={'swatch' + (color === c.id ? ' on' : '')}
               style={{ '--c': c.value }}
               title={t(c.labelKey)}
+              aria-label={t(c.labelKey)}
+              aria-pressed={color === c.id}
               onClick={() => setColor(c.id)}
             />
           ))}
         </div>
         <span className="tb-sep" />
-        <button className="icon-btn sm" title={t('pdf.undoTip')} disabled={!canUndo} onClick={undo}>
+        <button className="icon-btn sm" title={t('pdf.undoTip')} aria-label={t('pdf.undoTip')} disabled={!canUndo} onClick={undo}>
           <Undo2 size={16} />
         </button>
-        <button className="icon-btn sm" title={t('pdf.redoTip')} disabled={!canRedo} onClick={redo}>
+        <button className="icon-btn sm" title={t('pdf.redoTip')} aria-label={t('pdf.redoTip')} disabled={!canRedo} onClick={redo}>
           <Redo2 size={16} />
         </button>
         <span className="tb-spacer" />
-        <button className="icon-btn sm" title={t('pdf.zoomOut')} onClick={() => setZoom((z) => Math.max(0.4, +(z - 0.15).toFixed(2)))}>
+        <button className="icon-btn sm" title={t('pdf.zoomOut')} aria-label={t('pdf.zoomOut')} onClick={() => setZoom((z) => Math.max(0.4, +(z - 0.15).toFixed(2)))}>
           <ZoomOut size={16} />
         </button>
         <button className="zoom-label" title={t('pdf.fitWidth')} onClick={() => setZoom(1)}>
           {Math.round(zoom * 100)}%
         </button>
-        <button className="icon-btn sm" title={t('pdf.zoomIn')} onClick={() => setZoom((z) => Math.min(4, +(z + 0.15).toFixed(2)))}>
+        <button className="icon-btn sm" title={t('pdf.zoomIn')} aria-label={t('pdf.zoomIn')} onClick={() => setZoom((z) => Math.min(4, +(z + 0.15).toFixed(2)))}>
           <ZoomIn size={16} />
         </button>
       </div>
@@ -281,12 +284,12 @@ export default function PdfViewer({ pdf, page, setPage, annotations, pageBadges,
           />
         )}
         {doc && (
-          <div className="page-nav">
-            <button className="icon-btn sm" title={t('pdf.prevPage')} disabled={page <= 1} onClick={() => setPage(page - 1)}>
+          <div className="page-nav" role="group" aria-label={ut('ui.pageNav')}>
+            <button className="icon-btn sm" title={t('pdf.prevPage')} aria-label={t('pdf.prevPage')} disabled={page <= 1} onClick={() => setPage(page - 1)}>
               <ChevronLeft size={17} />
             </button>
             <PageInput page={page} pageCount={pageCount} setPage={setPage} />
-            <button className="icon-btn sm" title={t('pdf.nextPage')} disabled={page >= pageCount} onClick={() => setPage(page + 1)}>
+            <button className="icon-btn sm" title={t('pdf.nextPage')} aria-label={t('pdf.nextPage')} disabled={page >= pageCount} onClick={() => setPage(page + 1)}>
               <ChevronRight size={17} />
             </button>
           </div>
@@ -754,7 +757,7 @@ function SelectionMenu({ selection, color, onHighlight, onCopy, onAsk }) {
           <button className="ai" onClick={() => setAiOpen(true)}>
             <Sparkles size={14} /> {t('pdf.askAi')}
           </button>
-          <button onClick={onCopy} title={t('common.copy')}>
+          <button onClick={onCopy} title={t('common.copy')} aria-label={t('common.copy')}>
             <Copy size={14} />
           </button>
         </>
@@ -786,7 +789,7 @@ function SnipMenu({ snip, onCopy, onAttach, onClose }) {
       <button disabled={!ready} onClick={onAttach} title={t('pdf.attachTip')}>
         <MessageSquarePlus size={14} /> {t('pdf.attachToQuestion')}
       </button>
-      <button onClick={onClose} title={t('common.cancel')}>
+      <button onClick={onClose} title={t('common.cancel')} aria-label={t('common.cancel')}>
         <X size={14} />
       </button>
     </div>
@@ -839,11 +842,12 @@ function NotePin({ note, tool, open, setOpen, onRecord }) {
             }}
           />
           <div className="note-actions">
-            <button title={t('pdf.deleteNote')} onClick={remove}>
+            <button title={t('pdf.deleteNote')} aria-label={t('pdf.deleteNote')} onClick={remove}>
               <Trash2 size={14} />
             </button>
             <button
               title={t('common.close')}
+              aria-label={t('common.close')}
               onClick={() => {
                 save();
                 setOpen(false);

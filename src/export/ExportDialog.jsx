@@ -17,8 +17,8 @@ function Segmented({ value, onChange, options }) {
   return (
     <div className="seg">
       {options.map((o) => (
-        <button key={o.value} className={'seg-opt' + (value === o.value ? ' on' : '')} onClick={() => onChange(o.value)} type="button">
-          {o.icon && <o.icon size={15} />}
+        <button key={o.value} className={'seg-opt' + (value === o.value ? ' on' : '')} aria-pressed={value === o.value} onClick={() => onChange(o.value)} type="button">
+          {o.icon && <o.icon size={15} aria-hidden="true" />}
           {o.label}
         </button>
       ))}
@@ -75,9 +75,9 @@ export default function ExportDialog({ section, tree, count, onClose }) {
 
   return createPortal(
     <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && !busy && onClose()}>
-      <div className="export-modal" role="dialog" aria-label={t('export.title')}>
+      <div className="export-modal" role="dialog" aria-modal="true" aria-label={t('export.title')}>
         <div className="export-head">
-          <span className="modal-icon">
+          <span className="modal-icon" aria-hidden="true">
             <Download size={19} />
           </span>
           <div>
@@ -86,7 +86,7 @@ export default function ExportDialog({ section, tree, count, onClose }) {
               {t('export.meta', { name: section.name, subs: hasSubs ? t('analyze.andSubs') : '', count })}
             </div>
           </div>
-          <button className="icon-btn sm" onClick={onClose} title={t('common.close')} disabled={busy}>
+          <button className="icon-btn sm" onClick={onClose} title={t('common.close')} aria-label={t('common.close')} disabled={busy}>
             <X size={17} />
           </button>
         </div>

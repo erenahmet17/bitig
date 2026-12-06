@@ -32,6 +32,7 @@ import {
   GripVertical,
   MessagesSquare,
   Search,
+  MoreHorizontal,
 } from 'lucide-react';
 import ChatImport from './ChatImport.jsx';
 import StudyMode from './Study.jsx';
@@ -56,12 +57,13 @@ import { confirmDeleteSection } from './Sidebar.jsx';
 import InlineInput from './InlineInput.jsx';
 import Markdown from './Markdown.jsx';
 import { handleSmartPaste, copyQuestionWithImage } from './paste.js';
-import { confirmDanger, toast } from './ui.jsx';
+import { confirmDanger, toast, Menu } from './ui.jsx';
 import PdfViewer, { AI_TARGETS, buildPrompt } from './pdf/PdfViewer.jsx';
 import { evictPdf } from './pdf/pdfjs.js';
 import { useObjectURL } from './utils.js';
 import { norm } from './Search.jsx';
 import { useT } from './i18n.js';
+import { ut } from './i18n/ui.js';
 
 function countAll(id, tree, countsMap) {
   let n = countsMap.get(id) || 0;
@@ -183,47 +185,36 @@ export default function SectionView({ section, path, subsections, tree, qaCounts
           <h1 onDoubleClick={() => setRenaming(true)}>{section.name}</h1>
         )}
         <div className="head-actions">
-          {pdfMode ? (
-            <>
-              <span className="pdf-chip" title={pdf.name}>
-                <FileText size={14} /> <span className="pdf-chip-name">{pdf.name}</span>
-              </span>
-              <button className="icon-btn" title={t('section.replacePdfTip')} onClick={() => fileRef.current?.click()}>
-                <RefreshCw size={16} />
-              </button>
-              <button className="icon-btn danger" title={t('section.removePdfTip')} onClick={removePdf}>
-                <FileX size={17} />
-              </button>
-              <span className="tb-sep" />
-            </>
-          ) : (
-            pdf === null && (
-              <button className="btn ghost sm" onClick={() => fileRef.current?.click()}>
-                <FileUp size={15} /> {t('section.addPdf')}
-              </button>
-            )
+          {pdfMode && (
+            <span className="pdf-chip" title={pdf.name}>
+              <FileText size={14} aria-hidden="true" /> <span className="pdf-chip-name">{pdf.name}</span>
+            </span>
           )}
           {totalQas > 0 && (
-            <button className="btn ghost sm study-btn" title={t('section.studyTip')} onClick={() => setStudying(true)}>
-              <GraduationCap size={15} /> {t('section.study')}
+            <button className="btn soft sm study-btn" title={t('section.studyTip')} onClick={() => setStudying(true)}>
+              <GraduationCap size={15} aria-hidden="true" /> {t('section.study')}
             </button>
           )}
           {totalQas > 0 && (
             <button className="btn ghost sm" title={t('section.analyzeTip')} onClick={() => setAnalyzing(true)}>
-              <Sparkles size={15} /> {t('section.analyze')}
+              <Sparkles size={15} aria-hidden="true" /> {t('section.analyze')}
             </button>
           )}
-          {totalQas > 0 && (
-            <button className="icon-btn" title={t('section.exportTip')} onClick={() => setExporting(true)}>
-              <Download size={17} />
-            </button>
-          )}
-          <button className="icon-btn" title={t('common.rename')} onClick={() => setRenaming(true)}>
-            <Pencil size={17} />
-          </button>
-          <button className="icon-btn danger" title={t('section.deleteTip')} onClick={() => confirmDeleteSection(section)}>
-            <Trash2 size={17} />
-          </button>
+          {/* İkincil işlemler tek bir ⋯ menüsünde: başlık sakin kalsın */}
+          <Menu
+            label={ut('ui.moreActions')}
+            icon={<MoreHorizontal size={18} />}
+            items={[
+              totalQas > 0 && { label: t('section.exportTip'), icon: Download, onClick: () => setExporting(true) },
+              totalQas > 0 && { sep: true },
+              pdf === null && { label: t('section.addPdf'), icon: FileUp, onClick: () => fileRef.current?.click() },
+              pdfMode && { label: t('section.replacePdfTip'), icon: RefreshCw, onClick: () => fileRef.current?.click() },
+              pdfMode && { label: t('section.removePdfTip'), icon: FileX, onClick: removePdf },
+              pdf !== undefined && { sep: true },
+              { label: t('common.rename'), icon: Pencil, onClick: () => setRenaming(true) },
+              { label: t('section.deleteTip'), icon: Trash2, danger: true, onClick: () => confirmDeleteSection(section) },
+            ]}
+          />
         </div>
       </header>
       {totalQas > 0 && (
@@ -359,8 +350,8 @@ export default function SectionView({ section, path, subsections, tree, qaCounts
         focus={focus}
         extraActions={
           !addingSub && (
-            <button className="btn ghost sm" onClick={() => setAddingSub(true)}>
-              <FolderPlus size={15} /> {t('section.addSubsection')}
+            <button className="btn ghost sm" aria-label={t('sidebar.addSub')} title={t('sidebar.addSub')} onClick={() => setAddingSub(true)}>
+              <FolderPlus size={15} aria-hidden="true" /> <span className="btn-label">{t('section.addSubsection')}</span>
             </button>
           )
         }
@@ -677,20 +668,21 @@ function QAPanel({ sectionId, qas, tree, pdfMode, page, setPage, pageCount, askD
             <button
               className="btn ghost sm"
               title={allOpen ? t('qa.collapseAll') : t('qa.expandAll')}
+              aria-label={allOpen ? t('qa.collapseAll') : t('qa.expandAll')}
               onClick={() => setOpenIds(allOpen ? new Set() : new Set(visible.map((q) => q.id)))}
             >
-              {allOpen ? <ChevronsDownUp size={15} /> : <ChevronsUpDown size={15} />}
-              {!pdfMode && (allOpen ? t('qa.collapseAll') : t('qa.expandAll'))}
+              {allOpen ? <ChevronsDownUp size={15} aria-hidden="true" /> : <ChevronsUpDown size={15} aria-hidden="true" />}
+              {!pdfMode && <span className="btn-label">{allOpen ? t('qa.collapseAll') : t('qa.expandAll')}</span>}
             </button>
           )}
           {extraActions}
-          <button className="btn ghost sm" title={t('qa.pasteChatTip')} onClick={() => setImporting(true)}>
-            <MessagesSquare size={15} />
-            {!pdfMode && t('qa.pasteChat')}
+          <button className="btn ghost sm" title={t('qa.pasteChatTip')} aria-label={t('qa.pasteChat')} onClick={() => setImporting(true)}>
+            <MessagesSquare size={15} aria-hidden="true" />
+            {!pdfMode && <span className="btn-label">{t('qa.pasteChat')}</span>}
           </button>
           {!adding && (
             <button className="btn primary sm" onClick={startAdding}>
-              <Plus size={15} /> {t('qa.add')}
+              <Plus size={15} aria-hidden="true" /> {t('qa.add')}
             </button>
           )}
         </div>
@@ -807,24 +799,28 @@ function QAItem({ qa, index, isFirst, isLast, open, showPage, onJump, onToggle, 
       onDrop={dnd?.onDrop}
     >
       {dnd && (
-        <span className="qa-grip" draggable onDragStart={dnd.onHandleDragStart} onDragEnd={dnd.onDragEnd} title={t('qa.dragTip')}>
+        <span className="qa-grip" draggable onDragStart={dnd.onHandleDragStart} onDragEnd={dnd.onDragEnd} title={t('qa.dragTip')} aria-hidden="true">
           <GripVertical size={14} />
         </span>
       )}
-      <div className="qa-status" onClick={(e) => e.stopPropagation()}>
+      <div className="qa-status" role="group" aria-label={ut('ui.statusGroup')} onClick={(e) => e.stopPropagation()}>
         <button
           className={'st-btn review' + (qa.status === 'review' ? ' on' : '')}
           title={qa.status === 'review' ? t('qa.removeReview') : t('qa.markReview')}
+          aria-label={t('qa.status.review')}
+          aria-pressed={qa.status === 'review'}
           onClick={() => onStatus('review')}
         >
-          <RotateCcw size={14} />
+          <RotateCcw size={14} aria-hidden="true" />
         </button>
         <button
           className={'st-btn known' + (qa.status === 'known' ? ' on' : '')}
           title={qa.status === 'known' ? t('qa.removeKnown') : t('qa.markKnown')}
+          aria-label={t('qa.status.known')}
+          aria-pressed={qa.status === 'known'}
           onClick={() => onStatus('known')}
         >
-          <CircleCheck size={15} />
+          <CircleCheck size={15} aria-hidden="true" />
         </button>
       </div>
       <button className="qa-question" onClick={onToggle} aria-expanded={open}>
@@ -834,7 +830,7 @@ function QAItem({ qa, index, isFirst, isLast, open, showPage, onJump, onToggle, 
           {imgUrl && <img className="qa-image" src={imgUrl} alt={t('qa.imageAlt')} onClick={(e) => (e.stopPropagation(), setZoomed(true))} />}
         </span>
         {qa.image && !open && <ImageIcon size={16} className="qa-image-badge" aria-label={t('qa.imageBadgeLabel')} />}
-        <ChevronDown size={18} className="qa-chev" />
+        <ChevronDown size={18} className="qa-chev" aria-hidden="true" />
       </button>
       {zoomed && imgUrl && (
         <div className="image-viewer" onClick={() => setZoomed(false)}>
@@ -848,14 +844,15 @@ function QAItem({ qa, index, isFirst, isLast, open, showPage, onJump, onToggle, 
           </div>
           <div className="answer-body">
             <Markdown>{qa.answer}</Markdown>
-            <div className="qa-actions">
-              <button className="icon-btn sm" title={copied ? t('common.copied') : t('qa.copyAnswer')} onClick={copy}>
-                {copied ? <Check size={15} /> : <Copy size={15} />}
+            <div className="qa-actions" role="toolbar" aria-label={ut('ui.qaActions')}>
+              <button className="icon-btn sm" title={copied ? t('common.copied') : t('qa.copyAnswer')} aria-label={t('qa.copyAnswer')} onClick={copy}>
+                {copied ? <Check size={15} aria-hidden="true" /> : <Copy size={15} aria-hidden="true" />}
               </button>
               {qa.image && (
                 <button
                   className="icon-btn sm"
                   title={qa.question ? t('qa.copyQAndImgTip') : t('qa.copyImgTip')}
+                  aria-label={qa.question ? t('qa.copyQAndImgTip') : t('qa.copyImgTip')}
                   onClick={async () => {
                     try {
                       await copyQuestionWithImage(qa.question, qa.image);
@@ -865,31 +862,35 @@ function QAItem({ qa, index, isFirst, isLast, open, showPage, onJump, onToggle, 
                     }
                   }}
                 >
-                  <ImageIcon size={15} />
+                  <ImageIcon size={15} aria-hidden="true" />
                 </button>
               )}
-              <button className="icon-btn sm" title={t('qa.edit')} onClick={onEdit}>
-                <Pencil size={15} />
+              <button className="icon-btn sm" title={t('qa.edit')} aria-label={t('qa.edit')} onClick={onEdit}>
+                <Pencil size={15} aria-hidden="true" />
               </button>
+              <span className="act-sep" aria-hidden="true" />
               {onMoveSection && (
-                <button className="icon-btn sm" title={t('qa.moveToSection')} onClick={onMoveSection}>
-                  <FolderInput size={15} />
+                <button className="icon-btn sm" title={t('qa.moveToSection')} aria-label={t('qa.moveToSection')} onClick={onMoveSection}>
+                  <FolderInput size={15} aria-hidden="true" />
                 </button>
               )}
-              <button className="icon-btn sm" title={t('common.moveUp')} disabled={isFirst} onClick={() => onMove(-1)}>
-                <ArrowUp size={15} />
+              <button className="icon-btn sm" title={t('common.moveUp')} aria-label={t('common.moveUp')} disabled={isFirst} onClick={() => onMove(-1)}>
+                <ArrowUp size={15} aria-hidden="true" />
               </button>
-              <button className="icon-btn sm" title={t('common.moveDown')} disabled={isLast} onClick={() => onMove(1)}>
-                <ArrowDown size={15} />
+              <button className="icon-btn sm" title={t('common.moveDown')} aria-label={t('common.moveDown')} disabled={isLast} onClick={() => onMove(1)}>
+                <ArrowDown size={15} aria-hidden="true" />
               </button>
-              <button className="icon-btn sm danger" title={t('common.delete')} onClick={onDelete}>
-                <Trash2 size={15} />
-              </button>
-              {onJump && (
-                <button className="btn ghost sm page-jump" onClick={onJump} title={t('qa.jumpToPage')}>
-                  <FileText size={14} /> {t('common.page')} {qa.page}
+              {/* Sağ uç: sayfaya git + sil (dar alanda birlikte alt satıra geçer) */}
+              <span className="act-end">
+                {onJump && (
+                  <button className="btn ghost sm page-jump" onClick={onJump} title={t('qa.jumpToPage')}>
+                    <FileText size={14} aria-hidden="true" /> {t('common.page')} {qa.page}
+                  </button>
+                )}
+                <button className="icon-btn sm danger" title={t('common.delete')} aria-label={t('common.delete')} onClick={onDelete}>
+                  <Trash2 size={15} aria-hidden="true" />
                 </button>
-              )}
+              </span>
             </div>
           </div>
         </div>
@@ -944,7 +945,7 @@ function MoveQAModal({ qa, currentSectionId, tree, onClose }) {
 
   return createPortal(
     <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="export-modal move-qa-modal" role="dialog" aria-label={t('moveQa.title')}>
+      <div className="export-modal move-qa-modal" role="dialog" aria-modal="true" aria-label={t('moveQa.title')}>
         <div className="export-head">
           <span className="modal-icon">
             <FolderInput size={19} />
@@ -953,7 +954,7 @@ function MoveQAModal({ qa, currentSectionId, tree, onClose }) {
             <h2>{t('moveQa.title')}</h2>
             <div className="muted small">{t('moveQa.subtitle')}</div>
           </div>
-          <button className="icon-btn sm" onClick={onClose} title={t('common.close')}>
+          <button className="icon-btn sm" onClick={onClose} title={t('common.close')} aria-label={t('common.close')}>
             <X size={17} />
           </button>
         </div>
@@ -961,9 +962,9 @@ function MoveQAModal({ qa, currentSectionId, tree, onClose }) {
         {flat.length > 6 && (
           <div className="move-qa-search">
             <Search size={15} />
-            <input ref={inputRef} value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t('moveQa.searchPlaceholder')} />
+            <input ref={inputRef} value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t('moveQa.searchPlaceholder')} aria-label={t('moveQa.searchPlaceholder')} />
             {query && (
-              <button className="icon-btn sm" onClick={() => setQuery('')} title={t('search.clear')}>
+              <button className="icon-btn sm" onClick={() => setQuery('')} title={t('search.clear')} aria-label={t('search.clear')}>
                 <X size={14} />
               </button>
             )}
@@ -1091,7 +1092,7 @@ function QAForm({ initial, title, submitLabel, onSubmit, onCancel, keepOpen, sho
               />
             </label>
           )}
-          <button className="icon-btn sm" title={t('form.closeEsc')} onClick={onCancel}>
+          <button className="icon-btn sm" title={t('form.closeEsc')} aria-label={t('common.close')} onClick={onCancel}>
             <X size={16} />
           </button>
         </span>
@@ -1111,7 +1112,7 @@ function QAForm({ initial, title, submitLabel, onSubmit, onCancel, keepOpen, sho
       {imageUrl && (
         <div className="form-image">
           <img src={imageUrl} alt={t('qa.imageAlt')} />
-          <button title={t('form.removeImage')} onClick={() => setImage(null)}>
+          <button title={t('form.removeImage')} aria-label={t('form.removeImage')} onClick={() => setImage(null)}>
             <X size={14} />
           </button>
         </div>

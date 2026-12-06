@@ -711,6 +711,14 @@ const STRINGS = {
   },
 };
 
+// Bir özellik kendi metinlerini ayrı bir dosyada tutup buraya ekleyebilir:
+//   addStrings({ 'srs.title': 'Tekrar' }, { 'srs.title': 'Review' });
+// (modül yüklenirken çağrılır; aynı anahtar varsa yenisi geçerli olur)
+export function addStrings(tr, en) {
+  Object.assign(STRINGS.tr, tr || {});
+  Object.assign(STRINGS.en, en || {});
+}
+
 function readInitialLang() {
   try {
     const saved = localStorage.getItem('lang');

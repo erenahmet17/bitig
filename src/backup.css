@@ -1,0 +1,117 @@
+/* Otomatik yedek: kenar çubuğu altındaki düğme, açılır panel ve hatırlatmalar (src/Sidebar.jsx) */
+.backup { position: relative; align-items: center; }
+
+/* Tetik düğmesi ve durum noktası */
+.ab-trigger { position: relative; }
+.ab-trigger.open { background: var(--active); color: var(--text); }
+.ab-dot {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px var(--sidebar);
+}
+.ab-dot.on { background: var(--success); }
+.ab-dot.warn { background: var(--danger); }
+
+/* Açılır panel */
+.ab-pop {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 10px);
+  z-index: 40;
+  width: min(260px, calc(86vw - 20px));
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  padding: 12px 14px 14px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  box-shadow: var(--shadow-lg);
+  font-size: 13px;
+  color: var(--text);
+  animation: ab-pop-in 0.14s ease-out;
+}
+@keyframes ab-pop-in { from { opacity: 0; transform: translateY(4px); } }
+.ab-head { display: flex; align-items: center; justify-content: space-between; margin: -4px -6px -2px 0; }
+.ab-head b { font-size: 14px; font-weight: 650; }
+.ab-text { margin: 0; color: var(--text-2); line-height: 1.5; }
+.ab-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.ab-row.col { flex-direction: column; align-items: stretch; gap: 5px; }
+.ab-label { font-size: 11.5px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+.ab-folder {
+  flex: 1;
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--text-2);
+}
+.ab-folder svg { flex-shrink: 0; color: var(--muted); }
+.ab-folder span { overflow: hidden; text-overflow: ellipsis; }
+.ab-check { align-items: flex-start; cursor: pointer; line-height: 1.4; }
+.ab-check input { margin: 2px 0 0; accent-color: var(--accent); flex-shrink: 0; }
+.ab-check.main { font-weight: 600; }
+.ab-hint { display: block; font-size: 12px; color: var(--muted); font-weight: 400; line-height: 1.4; }
+
+.ab-seg { display: flex; padding: 2px; border-radius: 8px; background: var(--surface-2); border: 1px solid var(--border); }
+.ab-seg button { flex: 1; font-size: 12px; font-weight: 550; padding: 4px 6px; border-radius: 6px; color: var(--muted); }
+.ab-seg button:hover { color: var(--text); }
+.ab-seg button.on { background: var(--surface); color: var(--text); box-shadow: var(--shadow-sm); }
+:root[data-theme='dark'] .ab-seg button.on { background: var(--active); }
+
+.ab-status { display: flex; flex-direction: column; gap: 4px; padding-top: 10px; border-top: 1px solid var(--border); color: var(--text-2); font-size: 12.5px; }
+.ab-status .muted { color: var(--muted); }
+.ab-error { display: flex; gap: 6px; align-items: flex-start; color: var(--danger); line-height: 1.4; word-break: break-word; }
+.ab-error svg { flex-shrink: 0; margin-top: 2px; }
+.ab-grant { align-self: flex-start; margin-top: 4px; }
+.ab-now { width: 100%; }
+.ab-note { margin: 0; font-size: 11.5px; line-height: 1.45; color: var(--muted); }
+.ab-spin { animation: ab-spin 0.9s linear infinite; }
+@keyframes ab-spin { to { transform: rotate(360deg); } }
+
+/* Hatırlatma / izin şeridi (kenar çubuğu altı) */
+.backup-notice {
+  display: flex;
+  align-items: center;
+  margin: 0 10px 8px;
+  border-radius: 9px;
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  font-size: 12.5px;
+}
+.backup-notice.warn { background: var(--danger-soft); color: var(--danger); }
+.backup-notice.subtle { background: transparent; color: var(--muted); box-shadow: inset 0 0 0 1px var(--border); }
+.backup-notice-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 4px 7px 11px;
+  text-align: left;
+  color: inherit;
+  line-height: 1.35;
+}
+.backup-notice-main svg { flex-shrink: 0; }
+.backup-notice-main b { font-weight: 600; white-space: nowrap; }
+.backup-notice.subtle .backup-notice-main b { color: var(--accent-text); }
+.backup-notice-main:hover b { text-decoration: underline; }
+.backup-notice-x {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  margin-right: 4px;
+  border-radius: 6px;
+  color: inherit;
+  opacity: 0.7;
+  flex-shrink: 0;
+}
+.backup-notice-x:hover { opacity: 1; background: var(--hover); }

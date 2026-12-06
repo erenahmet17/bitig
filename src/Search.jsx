@@ -180,12 +180,12 @@ export default function SearchModal({ onClose, onGo }) {
 
   return (
     <div className="modal-backdrop search-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="search-modal" role="dialog" aria-label={t('search.aria')} onKeyDown={onKeyDown}>
+      <div className="search-modal" role="dialog" aria-modal="true" aria-label={t('search.aria')} onKeyDown={onKeyDown}>
         <div className="search-input-row">
-          <SearchIcon size={18} />
-          <input ref={inputRef} value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('search.placeholder')} />
+          <SearchIcon size={18} aria-hidden="true" />
+          <input ref={inputRef} value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('search.placeholder')} aria-label={t('search.placeholder')} />
           {q && (
-            <button className="icon-btn sm" title={t('search.clear')} onClick={() => (setQ(''), inputRef.current?.focus())}>
+            <button className="icon-btn sm" title={t('search.clear')} aria-label={t('search.clear')} onClick={() => (setQ(''), inputRef.current?.focus())}>
               <X size={15} />
             </button>
           )}

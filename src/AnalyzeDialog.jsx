@@ -25,7 +25,7 @@ function Segmented({ value, onChange, options }) {
   return (
     <div className="seg">
       {options.map((o) => (
-        <button key={o.value} className={'seg-opt' + (value === o.value ? ' on' : '')} onClick={() => onChange(o.value)} type="button">
+        <button key={o.value} className={'seg-opt' + (value === o.value ? ' on' : '')} aria-pressed={value === o.value} onClick={() => onChange(o.value)} type="button">
           {o.label}
         </button>
       ))}
@@ -86,9 +86,9 @@ export default function AnalyzeDialog({ section, tree, count, onClose }) {
 
   return createPortal(
     <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="export-modal analyze-modal" role="dialog" aria-label={t('analyze.title')}>
+      <div className="export-modal analyze-modal" role="dialog" aria-modal="true" aria-label={t('analyze.title')}>
         <div className="export-head">
-          <span className="modal-icon">
+          <span className="modal-icon" aria-hidden="true">
             <Sparkles size={19} />
           </span>
           <div>
@@ -102,7 +102,7 @@ export default function AnalyzeDialog({ section, tree, count, onClose }) {
               })}
             </div>
           </div>
-          <button className="icon-btn sm" onClick={onClose} title={t('common.close')}>
+          <button className="icon-btn sm" onClick={onClose} title={t('common.close')} aria-label={t('common.close')}>
             <X size={17} />
           </button>
         </div>
@@ -146,7 +146,7 @@ export default function AnalyzeDialog({ section, tree, count, onClose }) {
           <span className="export-label">{t('analyze.copyAndOpen')}</span>
           {AI_HOMES.map((target) => (
             <button key={target.id} className="btn sm" disabled={!data || !count} onClick={() => copy(target)}>
-              {target.label} <ExternalLink size={13} />
+              {target.label} <ExternalLink size={13} aria-hidden="true" />
             </button>
           ))}
         </div>

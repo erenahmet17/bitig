@@ -23,6 +23,7 @@ export default function InlineInput({ initial = '', placeholder, onSubmit, onCan
       className="inline-input"
       value={value}
       placeholder={placeholder}
+      aria-label={placeholder || undefined}
       onChange={(e) => setValue(e.target.value)}
       onKeyDown={(e) => {
         if (e.key === 'Enter') submit();

@@ -113,14 +113,14 @@ ${lastClip?.text || '(none)'}
 
   return createPortal(
     <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && step === 'paste' && onClose()}>
-      <div className="chat-modal" role="dialog" aria-label={t('chat.title')}>
+      <div className="chat-modal" role="dialog" aria-modal="true" aria-label={t('chat.title')}>
         <div className="chat-head">
           {step !== 'paste' && (
-            <button className="icon-btn sm" title={t('chat.startOver')} onClick={() => setStep('paste')}>
+            <button className="icon-btn sm" title={t('chat.startOver')} aria-label={t('chat.startOver')} onClick={() => setStep('paste')}>
               <ArrowLeft size={17} />
             </button>
           )}
-          <span className="modal-icon">
+          <span className="modal-icon" aria-hidden="true">
             <MessagesSquare size={19} />
           </span>
           <div className="chat-head-text">
@@ -136,7 +136,7 @@ ${lastClip?.text || '(none)'}
               )}
             </div>
           </div>
-          <button className="icon-btn sm" onClick={onClose} title={t('common.close')} disabled={saving}>
+          <button className="icon-btn sm" onClick={onClose} title={t('common.close')} aria-label={t('common.close')} disabled={saving}>
             <X size={17} />
           </button>
         </div>
@@ -197,7 +197,7 @@ ${lastClip?.text || '(none)'}
                       <span className="qa-num">{i + 1}</span>
                     </label>
                     <AutoTextarea className="chat-q" value={p.question} onChange={(v) => update(i, { question: v })} placeholder={t('chat.emptyQPlaceholder')} />
-                    <button className="icon-btn sm danger" title={t('chat.deletePair')} onClick={() => setPairs((ps) => ps.filter((_, j) => j !== i))}>
+                    <button className="icon-btn sm danger" title={t('chat.deletePair')} aria-label={t('chat.deletePair')} onClick={() => setPairs((ps) => ps.filter((_, j) => j !== i))}>
                       <Trash2 size={15} />
                     </button>
                   </div>

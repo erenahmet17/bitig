@@ -1,11 +1,29 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { X, GraduationCap, Shuffle, Clock, ListOrdered, RotateCcw, CircleCheck, Eye, Trophy, Repeat, FileText } from 'lucide-react';
-import { db, setQAStatus } from './db.js';
+import {
+  X,
+  GraduationCap,
+  Shuffle,
+  Clock,
+  ListOrdered,
+  RotateCcw,
+  CircleCheck,
+  Eye,
+  Trophy,
+  Repeat,
+  FileText,
+  CalendarClock,
+  Sparkles,
+  Zap,
+} from 'lucide-react';
+import { db, reviewQA } from './db.js';
 import Markdown from './Markdown.jsx';
 import { useObjectURL } from './utils.js';
 import { useT } from './i18n.js';
+import { isDue, isNew, previewAll, humanSpan, endOfDay, addDays } from './srs.js';
+import './i18n/srs.js';
+import './srs.css';
 
 function shuffle(list) {
   const a = [...list];
@@ -16,21 +34,22 @@ function shuffle(list) {
   return a;
 }
 
-// Akıllı sıra: hiç bakılmamışlar ve en uzun süredir çalışılmamışlar önce gelir.
-// Aynı zamandaki (ör. hiç bakılmamış) sorularda "Tekrar bak" > işaretsiz > "Anladım" önceliği uygulanır.
+// Akıllı sıra: önce vadesi gelenler (vadesi en çok geçmiş önce), sonra yeni sorular,
+// en sonda vadesi henüz gelmemişler. Yeni sorularda eski "Tekrar bak" işaretliler önce gelir.
 const STATUS_RANK = { review: 0, known: 2 };
-function sortSmart(list) {
-  return [...list].sort((a, b) => {
-    const ta = a.statusAt || 0;
-    const tb = b.statusAt || 0;
-    if (ta !== tb) return ta - tb;
-    const ra = STATUS_RANK[a.status] ?? 1;
-    const rb = STATUS_RANK[b.status] ?? 1;
-    return ra - rb;
-  });
+function sortSmart(list, now) {
+  const due = [];
+  const fresh = [];
+  const later = [];
+  for (const q of list) (isNew(q) ? fresh : isDue(q, now) ? due : later).push(q);
+  due.sort((a, b) => a.due - b.due);
+  fresh.sort((a, b) => (STATUS_RANK[a.status] ?? 1) - (STATUS_RANK[b.status] ?? 1)); // kararlı: menü sırası korunur
+  later.sort((a, b) => a.due - b.due);
+  return [...due, ...fresh, ...later];
 }
 
-// Başlangıç bölümü ve altındakiler, menüdeki sırayla; her biri için başlangıca göre yol
+// Başlangıç bölümü ve altındakiler, menüdeki sırayla; her biri için başlangıca göre yol.
+// rootId = ROOT ('') verilirse tüm dersler dahil olur (ana sayfadaki "Tekrara başla").
 function sectionsInOrder(rootId, tree) {
   const out = [];
   const walk = (id, trail) => {
@@ -42,16 +61,24 @@ function sectionsInOrder(rootId, tree) {
 }
 
 const FILTERS = [
+  { id: 'due', labelKey: 'srs.filter.due', icon: CalendarClock, test: (q, now) => isDue(q, now) },
+  { id: 'new', labelKey: 'srs.filter.new', icon: Sparkles, test: (q) => isNew(q) },
   { id: 'all', labelKey: 'qa.status.all', test: () => true },
-  { id: 'review', labelKey: 'qa.status.review', test: (q) => q.status === 'review' },
+  { id: 'review', labelKey: 'qa.status.review', icon: RotateCcw, test: (q) => q.status === 'review' },
   { id: 'none', labelKey: 'qa.status.none', test: (q) => !q.status },
-  { id: 'known', labelKey: 'qa.status.known', test: (q) => q.status === 'known' },
+  { id: 'known', labelKey: 'qa.status.known', icon: CircleCheck, test: (q) => q.status === 'known' },
 ];
 
 const ORDERS = [
-  { id: 'smart', icon: Clock, labelKey: 'study.order.smart', hintKey: 'study.order.smartHint' },
+  { id: 'smart', icon: Clock, labelKey: 'srs.order.smart', hintKey: 'srs.order.smartHint' },
   { id: 'shuffle', icon: Shuffle, labelKey: 'study.order.shuffle', hintKey: 'study.order.shuffleHint' },
   { id: 'sequential', icon: ListOrdered, labelKey: 'study.order.sequential', hintKey: 'study.order.sequentialHint' },
+];
+
+const GRADE_BUTTONS = [
+  { grade: 'again', key: '1', cls: 'judge-no', icon: RotateCcw, labelKey: 'srs.again' },
+  { grade: 'good', key: '2', cls: 'judge-yes', icon: CircleCheck, labelKey: 'srs.good' },
+  { grade: 'easy', key: '3', cls: 'judge-easy', icon: Zap, labelKey: 'srs.easy' },
 ];
 
 function readInitialOrder() {
@@ -65,7 +92,26 @@ function readInitialOrder() {
   return 'smart';
 }
 
-export default function StudyMode({ section, tree, onClose }) {
+function readSavedFilter() {
+  try {
+    return localStorage.getItem('study-filter') || 'all';
+  } catch {
+    return 'all';
+  }
+}
+
+// Süreyi "10 dk", "3 gün", "2 hf" gibi kısa metne çevirir
+function useSpanLabel() {
+  const { t, lang } = useT();
+  return (ms) => {
+    const { unit, n } = humanSpan(ms);
+    return t('srs.unit.' + unit, { n: n.toLocaleString(lang) });
+  };
+}
+
+// section: bir ders/bölüm ya da { id: ROOT, name } (tüm dersler)
+// initialFilter: açılışta seçili filtre ('due', 'new', ...). Verilmezse vadesi gelen varsa 'due'.
+export default function StudyMode({ section, tree, onClose, initialFilter }) {
   const { t } = useT();
   const order = useMemo(() => sectionsInOrder(section.id, tree), [section.id, tree]);
   const all = useLiveQuery(async () => {
@@ -77,33 +123,41 @@ export default function StudyMode({ section, tree, onClose }) {
     return rows.map((q) => ({ ...q, trail: trail.get(q.sectionId) }));
   }, [order]);
 
-  const [filter, setFilter] = useState(() => localStorage.getItem('study-filter') || 'all');
+  // null: kullanıcı henüz seçmedi (varsayılan aşağıda hesaplanır)
+  const [filter, setFilter] = useState(initialFilter || null);
+  const [savedFilter] = useState(readSavedFilter);
   const [orderMode, setOrderMode] = useState(readInitialOrder);
-  // null: ayar ekranı; dizi: o anki tur
+  // null: ayar ekranı; dizi: o anki tur ("Bilemedim" denen kart sona yeniden eklenir)
   const [deck, setDeck] = useState(null);
   const [idx, setIdx] = useState(0);
   const [revealed, setRevealed] = useState(false);
-  const [results, setResults] = useState([]); // { qa, ok }
+  const [results, setResults] = useState([]); // her kartın turdaki ilk cevabı: { id, qa, grade }
 
   useEffect(() => {
     try {
-      localStorage.setItem('study-filter', filter);
+      if (filter) localStorage.setItem('study-filter', filter);
       localStorage.setItem('study-order', orderMode);
     } catch {}
   }, [filter, orderMode]);
 
+  // Kartların en güncel hâli (tekrar planı değiştikçe canlı güncellenir)
+  const live = useMemo(() => new Map((all || []).map((q) => [q.id, q])), [all]);
+
   const counts = useMemo(() => {
+    const now = Date.now();
     const m = {};
-    for (const f of FILTERS) m[f.id] = (all || []).filter(f.test).length;
+    for (const f of FILTERS) m[f.id] = (all || []).filter((q) => f.test(q, now)).length;
     return m;
   }, [all]);
 
-  // Kayıtlı filtrede bu bölüm için hiç soru yoksa otomatik "Tümü"ne düş
-  const validFilter = FILTERS.some((f) => f.id === filter) ? filter : 'all';
+  // Açılışta vadesi gelen varsa onu seç; kayıtlı filtrede soru yoksa "Tümü"ne düş
+  const wanted = filter ?? (counts.due ? 'due' : savedFilter);
+  const validFilter = FILTERS.some((f) => f.id === wanted) ? wanted : 'all';
   const activeFilter = all && !counts[validFilter] && counts.all > 0 ? 'all' : validFilter;
 
   const start = (list) => {
-    const ordered = orderMode === 'shuffle' ? shuffle(list) : orderMode === 'smart' ? sortSmart(list) : [...list];
+    const now = Date.now();
+    const ordered = orderMode === 'shuffle' ? shuffle(list) : orderMode === 'smart' ? sortSmart(list, now) : [...list];
     setDeck(ordered);
     setIdx(0);
     setRevealed(false);
@@ -111,20 +165,22 @@ export default function StudyMode({ section, tree, onClose }) {
   };
 
   const done = deck && idx >= deck.length;
-  const current = deck && !done ? deck[idx] : null;
+  const current = deck && !done ? live.get(deck[idx].id) || deck[idx] : null;
 
   const answer = useCallback(
-    async (ok) => {
+    async (grade) => {
       if (!current) return;
-      setResults((r) => [...r, { qa: current, ok }]);
+      setResults((r) => (r.some((x) => x.id === current.id) ? r : [...r, { id: current.id, qa: current, grade }]));
+      // Bilemediğin kart aynı oturumda tekrar sorulur
+      if (grade === 'again') setDeck((d) => [...d, current]);
       setIdx((i) => i + 1);
       setRevealed(false);
-      await setQAStatus(current.id, ok ? 'known' : 'review');
+      await reviewQA(current.id, grade);
     },
     [current]
   );
 
-  // Klavye: Boşluk/Enter cevabı gösterir; 1/← bilemedim, 2/→ bildim; Esc kapatır
+  // Klavye: Boşluk/Enter cevabı gösterir; 1/← bilemedim, 2/→ bildim, 3 kolay; Esc kapatır
   useEffect(() => {
     const onKey = (e) => {
       if (e.key === 'Escape') {
@@ -138,10 +194,13 @@ export default function StudyMode({ section, tree, onClose }) {
         setRevealed(true);
       } else if (revealed && (e.key === '1' || e.key === 'ArrowLeft')) {
         e.preventDefault();
-        answer(false);
+        answer('again');
       } else if (revealed && (e.key === '2' || e.key === 'ArrowRight')) {
         e.preventDefault();
-        answer(true);
+        answer('good');
+      } else if (revealed && e.key === '3') {
+        e.preventDefault();
+        answer('easy');
       }
     };
     window.addEventListener('keydown', onKey);
@@ -184,14 +243,19 @@ export default function StudyMode({ section, tree, onClose }) {
             setFilter={setFilter}
             orderMode={orderMode}
             setOrderMode={setOrderMode}
-            onStart={() => start(all.filter(FILTERS.find((f) => f.id === activeFilter).test))}
+            onStart={() => {
+              const now = Date.now();
+              const f = FILTERS.find((x) => x.id === activeFilter);
+              start(all.filter((q) => f.test(q, now)));
+            }}
           />
         )}
         {current && <Card key={current.id + ':' + idx} qa={current} revealed={revealed} onReveal={() => setRevealed(true)} onAnswer={answer} />}
         {done && (
           <Summary
             results={results}
-            onRetryWrong={() => start(results.filter((r) => !r.ok).map((r) => r.qa))}
+            live={live}
+            onRetryWrong={() => start(results.filter((r) => r.grade === 'again').map((r) => live.get(r.id) || r.qa))}
             onRestart={() => setDeck(null)}
             onClose={onClose}
           />
@@ -212,19 +276,12 @@ function Setup({ counts, filter, setFilter, orderMode, setOrderMode, onStart }) 
         <GraduationCap size={26} />
       </div>
       <h2>{t('study.heading')}</h2>
-      <p className="muted">
-        {t('study.descBefore')}
-        <b className="t-known">{t('qa.status.known')}</b>
-        {t('study.descMid')}
-        <b className="t-review">{t('qa.status.review')}</b>
-        {t('study.descAfter')}
-      </p>
+      <p className="muted">{t('srs.desc')}</p>
       <div className="study-label">{t('study.whichQuestions')}</div>
       <div className="study-options">
         {FILTERS.map((f) => (
           <button key={f.id} className={'study-opt' + (filter === f.id ? ' on' : '') + ' f-' + f.id} onClick={() => setFilter(f.id)} disabled={!counts[f.id]}>
-            {f.id === 'review' && <RotateCcw size={14} />}
-            {f.id === 'known' && <CircleCheck size={14} />}
+            {f.icon && <f.icon size={14} />}
             {t(f.labelKey)}
             <span className="study-opt-n">{counts[f.id]}</span>
           </button>
@@ -248,8 +305,11 @@ function Setup({ counts, filter, setFilter, orderMode, setOrderMode, onStart }) 
 
 function Card({ qa, revealed, onReveal, onAnswer }) {
   const { t } = useT();
+  const spanLabel = useSpanLabel();
   const imgUrl = useObjectURL(qa.image);
   const [zoomed, setZoomed] = useState(false);
+  // Her düğmenin altında bir sonraki tekrara kalan süre
+  const hints = useMemo(() => previewAll(qa, Date.now()), [qa]);
   return (
     <div className="study-card-wrap">
       {(qa.trail?.length > 0 || qa.page) && (
@@ -276,13 +336,18 @@ function Card({ qa, revealed, onReveal, onAnswer }) {
         )}
       </div>
       {revealed && (
-        <div className="study-judge">
-          <button className="btn lg judge-no" onClick={() => onAnswer(false)}>
-            <RotateCcw size={17} /> {t('study.didntKnow')} <kbd>1</kbd>
-          </button>
-          <button className="btn lg judge-yes" onClick={() => onAnswer(true)}>
-            <CircleCheck size={17} /> {t('study.knew')} <kbd>2</kbd>
-          </button>
+        <div className="study-judge srs-judge">
+          {GRADE_BUTTONS.map((b) => {
+            const span = spanLabel(hints[b.grade]);
+            return (
+              <button key={b.grade} className={'btn lg ' + b.cls} title={t('srs.nextTip', { span })} onClick={() => onAnswer(b.grade)}>
+                <span className="srs-judge-main">
+                  <b.icon size={17} /> {t(b.labelKey)} <kbd>{b.key}</kbd>
+                </span>
+                <span className="srs-hint">{span}</span>
+              </button>
+            );
+          })}
         </div>
       )}
       {zoomed && imgUrl && (
@@ -294,11 +359,28 @@ function Card({ qa, revealed, onReveal, onAnswer }) {
   );
 }
 
-function Summary({ results, onRetryWrong, onRestart, onClose }) {
+// Turda çalışılan kartların bir sonraki tekrarlarının dağılımı: bugün / yarın / bu hafta / daha sonra
+function forecast(cards, now = Date.now()) {
+  const limits = [
+    ['today', endOfDay(now)],
+    ['tomorrow', endOfDay(addDays(now, 1))],
+    ['week', endOfDay(addDays(now, 6))],
+    ['later', Infinity],
+  ];
+  const out = Object.fromEntries(limits.map(([k]) => [k, 0]));
+  for (const c of cards) {
+    if (c?.due == null) continue;
+    out[limits.find(([, lim]) => c.due <= lim)[0]]++;
+  }
+  return limits.map(([k]) => [k, out[k]]).filter(([, n]) => n > 0);
+}
+
+function Summary({ results, live, onRetryWrong, onRestart, onClose }) {
   const { t, lang } = useT();
-  const ok = results.filter((r) => r.ok).length;
+  const ok = results.filter((r) => r.grade !== 'again').length;
   const wrong = results.length - ok;
   const pct = results.length ? Math.round((ok / results.length) * 100) : 0;
+  const upcoming = forecast(results.map((r) => live.get(r.id)));
   return (
     <div className="study-setup study-summary">
       <div className="study-setup-icon">
@@ -314,10 +396,22 @@ function Summary({ results, onRetryWrong, onRestart, onClose }) {
           <RotateCcw size={16} /> {t('study.wrongCount', { n: wrong })}
         </span>
       </div>
+      {upcoming.length > 0 && (
+        <div className="srs-forecast">
+          <span className="srs-forecast-title">
+            <CalendarClock size={14} /> {t('srs.scheduleTitle')}
+          </span>
+          {upcoming.map(([k, n]) => (
+            <span key={k} className="srs-forecast-chip">
+              {t('srs.when.' + k)} <b>{n}</b>
+            </span>
+          ))}
+        </div>
+      )}
       {wrong > 0 && (
         <ul className="study-wrong">
           {results
-            .filter((r) => !r.ok)
+            .filter((r) => r.grade === 'again')
             .map((r, i) => (
               <li key={i}>{r.qa.question || t('common.imageQuestion')}</li>
             ))}
@@ -329,7 +423,7 @@ function Summary({ results, onRetryWrong, onRestart, onClose }) {
             <Repeat size={17} /> {t('study.retryWrong')}
           </button>
         )}
-        <button className="btn lg" onClick={onRestart}>
+        <button className="btn lg" onClick={onRestart} autoFocus={wrong === 0}>
           {t('study.newRound')}
         </button>
         <button className="btn ghost lg" onClick={onClose}>

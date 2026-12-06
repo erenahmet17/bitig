@@ -1,6 +1,7 @@
 import Dexie from 'dexie';
 import { blobToDataURL } from './utils.js';
 import { t } from './i18n.js';
+import { schedule } from './srs.js';
 
 // Veriler tarayıcının IndexedDB'sinde tutulur.
 // sections:    dersler (parentId = '') ve onların altındaki bölümler (iç içe)
@@ -27,6 +28,17 @@ db.version(3).stores({
   qas: 'id, sectionId, order, status',
   pdfs: 'id, sectionId',
   annotations: 'id, pdfId, [pdfId+page]',
+});
+
+// Aralıklı tekrar (srs.js): qas satırlarına ease/interval/reps/lapses/due/lastReviewedAt eklenir;
+// reviews: her tekrarın kaydı { qaId, sectionId, at, grade, prevInterval, nextInterval }
+// (seri/istatistik için; ileride FSRS gibi bir algoritmaya geçişte geçmiş buradan hesaplanabilir)
+db.version(4).stores({
+  sections: 'id, parentId, order',
+  qas: 'id, sectionId, order, status, due',
+  pdfs: 'id, sectionId',
+  annotations: 'id, pdfId, [pdfId+page]',
+  reviews: '++id, qaId, at',
 });
 
 // Uygulamanın eski adıyla ('ders-defteri') oluşturulmuş veritabanı varsa içeriğini
@@ -81,6 +93,11 @@ export function renameSection(id, name) {
   return db.sections.update(id, { name: name.trim() });
 }
 
+// Dersin sınav tarihi ('YYYY-AA-GG'); boş verilirse silinir
+export function setExamDate(id, examDate) {
+  return db.sections.update(id, { examDate: examDate || null });
+}
+
 // Bir bölümün kendisini ve altındaki her şeyi döndürür.
 export async function collectSubtree(id) {
   const ids = [id];
@@ -94,12 +111,14 @@ export async function collectSubtree(id) {
 }
 
 export async function deleteSection(id) {
-  await db.transaction('rw', db.sections, db.qas, db.pdfs, db.annotations, async () => {
+  await db.transaction('rw', db.sections, db.qas, db.pdfs, db.annotations, db.reviews, async () => {
     const { ids } = await collectSubtree(id);
     const pdfIds = await db.pdfs.where('sectionId').anyOf(ids).primaryKeys();
     await db.annotations.where('pdfId').anyOf(pdfIds).delete();
     await db.pdfs.bulkDelete(pdfIds);
-    await db.qas.where('sectionId').anyOf(ids).delete();
+    const qaIds = await db.qas.where('sectionId').anyOf(ids).primaryKeys();
+    await db.reviews.where('qaId').anyOf(qaIds).delete();
+    await db.qas.bulkDelete(qaIds);
     await db.sections.bulkDelete(ids);
   });
 }
@@ -186,8 +205,33 @@ export function setQAStatus(id, status) {
   return db.qas.update(id, { status: status || null, statusAt: Date.now() });
 }
 
-export function deleteQA(id) {
-  return db.qas.delete(id);
+export async function deleteQA(id) {
+  await db.transaction('rw', db.qas, db.reviews, async () => {
+    await db.reviews.where('qaId').equals(id).delete();
+    await db.qas.delete(id);
+  });
+}
+
+// Çalışma modunda bir değerlendirme: grade 'again' | 'good' | 'easy'.
+// Kartın tekrar planını günceller, "Tekrar bak / Anladım" işaretini de buna göre ayarlar
+// ve tekrar kaydını reviews tablosuna ekler. Kartın yeni alanlarını döndürür.
+export async function reviewQA(id, grade, now = Date.now()) {
+  return db.transaction('rw', db.qas, db.reviews, async () => {
+    const qa = await db.qas.get(id);
+    if (!qa) return null;
+    const next = schedule(qa, grade, now);
+    const status = grade === 'again' ? 'review' : 'known';
+    await db.qas.update(id, { ...next, status, statusAt: now });
+    await db.reviews.add({
+      qaId: id,
+      sectionId: qa.sectionId,
+      at: now,
+      grade,
+      prevInterval: qa.interval ?? 0,
+      nextInterval: next.interval,
+    });
+    return next;
+  });
 }
 
 // Soruyu başka bir bölüme taşır (hedef bölümde farklı PDF olabileceği için sayfa bağlantısı temizlenir)
@@ -272,12 +316,13 @@ export async function exportAll({ includePdfs = true } = {}) {
   }
   return {
     app: 'bitig',
-    version: 2,
+    version: 3,
     exportedAt: new Date().toISOString(),
     sections: await db.sections.toArray(),
     qas,
     pdfs,
     annotations: await db.annotations.toArray(),
+    reviews: await db.reviews.toArray(),
   };
 }
 
@@ -295,9 +340,14 @@ export async function importAll(data, mode) {
   for (const q of data.qas) {
     qas.push(typeof q.image === 'string' ? { ...q, image: await (await fetch(q.image)).blob() } : q);
   }
-  await db.transaction('rw', db.sections, db.qas, db.pdfs, db.annotations, async () => {
+  // Tekrar kayıtları (eski yedeklerde yoktur). Otomatik artan id'ler cihazlar arasında çakışabileceği
+  // için id atılır; birleştirirken aynı soru + aynı zamanlı kayıt zaten varsa tekrar eklenmez.
+  const reviews = (Array.isArray(data.reviews) ? data.reviews : [])
+    .filter((r) => r && r.qaId && typeof r.at === 'number')
+    .map(({ id, ...r }) => r);
+  await db.transaction('rw', [db.sections, db.qas, db.pdfs, db.annotations, db.reviews], async () => {
     if (mode === 'replace') {
-      await Promise.all([db.sections.clear(), db.qas.clear(), db.pdfs.clear(), db.annotations.clear()]);
+      await Promise.all([db.sections.clear(), db.qas.clear(), db.pdfs.clear(), db.annotations.clear(), db.reviews.clear()]);
     }
     // bulkPut: aynı id varsa üzerine yazar, yoksa ekler (birleştirme modu)
     await db.sections.bulkPut(data.sections);
@@ -313,5 +363,14 @@ export async function importAll(data, mode) {
     }
     await db.pdfs.bulkPut(pdfs);
     await db.annotations.bulkPut(data.annotations || []);
+    if (reviews.length) {
+      let toAdd = reviews;
+      if (mode !== 'replace') {
+        const have = new Set();
+        await db.reviews.where('qaId').anyOf([...new Set(reviews.map((r) => r.qaId))]).each((r) => have.add(r.qaId + '@' + r.at));
+        toAdd = reviews.filter((r) => !have.has(r.qaId + '@' + r.at));
+      }
+      await db.reviews.bulkAdd(toAdd);
+    }
   });
 }

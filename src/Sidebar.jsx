@@ -137,10 +137,26 @@ export default function Sidebar({
         </span>
         <span className="head-btns">
           {canInstall && (
-            <button className="install-btn" onClick={install} title={t('sidebar.installTitle')}>
-              <MonitorDown size={14} /> {t('sidebar.install')}
+            <button className="icon-btn sm install-btn" onClick={install} title={t('sidebar.installTitle')} aria-label={t('sidebar.installTitle')}>
+              <MonitorDown size={16} />
             </button>
           )}
+          <button
+            className="icon-btn sm lang-btn"
+            onClick={() => setLang(lang === 'tr' ? 'en' : 'tr')}
+            title={t('sidebar.langSwitch')}
+            aria-label={t('sidebar.langSwitch')}
+          >
+            {lang.toUpperCase()}
+          </button>
+          <button
+            className="icon-btn sm"
+            onClick={onToggleTheme}
+            title={theme === 'dark' ? t('sidebar.lightTheme') : t('sidebar.darkTheme')}
+            aria-label={theme === 'dark' ? t('sidebar.lightTheme') : t('sidebar.darkTheme')}
+          >
+            {theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}
+          </button>
           <button className="icon-btn sm collapse-btn" title={t('sidebar.hideMenu')} onClick={onCollapse}>
             <PanelLeftClose size={17} />
           </button>
@@ -188,19 +204,6 @@ export default function Sidebar({
       <BackupNotices hasData={roots.length > 0} />
       <div className="sidebar-foot">
         <Backup />
-        <div className="sidebar-foot-right">
-          <button
-            className="icon-btn lang-btn"
-            onClick={() => setLang(lang === 'tr' ? 'en' : 'tr')}
-            title={t('sidebar.langSwitch')}
-            aria-label={t('sidebar.langSwitch')}
-          >
-            {lang.toUpperCase()}
-          </button>
-          <button className="icon-btn" onClick={onToggleTheme} title={theme === 'dark' ? t('sidebar.lightTheme') : t('sidebar.darkTheme')}>
-            {theme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}
-          </button>
-        </div>
       </div>
     </aside>
   );

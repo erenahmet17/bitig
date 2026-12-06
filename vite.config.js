@@ -70,8 +70,8 @@ export default defineConfig({
         start_url: '.',
         scope: '.',
         display: 'standalone',
-        background_color: '#17181b',
-        theme_color: '#4f5bd5',
+        background_color: '#1a1714',
+        theme_color: '#b5502e',
         icons: [
           { src: 'bitig-192.png', sizes: '192x192', type: 'image/png' },
           { src: 'bitig-512.png', sizes: '512x512', type: 'image/png' },

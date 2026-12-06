@@ -27,11 +27,33 @@ function renderDiagram(code, theme) {
   const job = queue.then(async () => {
     const mermaid = await loadMermaid();
     if (initializedTheme !== theme) {
+      // Renkler uygulamanın kendi tema değişkenlerinden gelir (Bitig'in sıcak paleti)
+      const css = getComputedStyle(document.documentElement);
+      const v = (name, fallback) => css.getPropertyValue(name).trim() || fallback;
+      const dark = theme === 'dark';
       mermaid.initialize({
         startOnLoad: false,
         securityLevel: 'strict',
-        theme: theme === 'dark' ? 'dark' : 'default',
+        theme: 'base',
+        darkMode: dark,
         fontFamily: getComputedStyle(document.body).fontFamily || undefined,
+        themeVariables: {
+          background: v('--surface', dark ? '#221e1a' : '#fffdf9'),
+          primaryColor: v('--q-bubble', dark ? '#2e241e' : '#f8eee5'),
+          primaryBorderColor: v('--accent', dark ? '#e8825a' : '#b5502e'),
+          primaryTextColor: v('--text', dark ? '#f0ebe4' : '#22201c'),
+          secondaryColor: v('--surface-2', dark ? '#2b2621' : '#f4efe7'),
+          tertiaryColor: v('--surface', dark ? '#221e1a' : '#fffdf9'),
+          lineColor: v('--muted', dark ? '#9a9086' : '#736b61'),
+          textColor: v('--text', dark ? '#f0ebe4' : '#22201c'),
+          mainBkg: v('--q-bubble', dark ? '#2e241e' : '#f8eee5'),
+          nodeBorder: v('--accent', dark ? '#e8825a' : '#b5502e'),
+          clusterBkg: v('--surface-2', dark ? '#2b2621' : '#f4efe7'),
+          clusterBorder: v('--border-strong', dark ? '#4a423a' : '#d8cfc3'),
+          edgeLabelBackground: v('--surface', dark ? '#221e1a' : '#fffdf9'),
+          noteBkgColor: v('--surface-2', dark ? '#2b2621' : '#f4efe7'),
+          noteTextColor: v('--text', dark ? '#f0ebe4' : '#22201c'),
+        },
       });
       initializedTheme = theme;
     }

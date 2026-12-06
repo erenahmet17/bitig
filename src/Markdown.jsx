@@ -7,6 +7,16 @@ import rehypeKatex from 'rehype-katex';
 import rehypeHighlight from 'rehype-highlight';
 import { Copy, Check } from 'lucide-react';
 import { useT } from './i18n.js';
+import MermaidBlock from './MermaidBlock.jsx';
+
+// React öğe ağacındaki düz metni toplar (kod bloğunun ham içeriği için)
+function nodeText(node) {
+  if (node == null || typeof node === 'boolean') return '';
+  if (typeof node === 'string' || typeof node === 'number') return String(node);
+  if (Array.isArray(node)) return node.map(nodeText).join('');
+  if (isValidElement(node)) return nodeText(node.props?.children);
+  return '';
+}
 
 // "metin\n---" ya da "metin\n===" Markdown'da metni dev bir başlığa çevirir (setext başlık).
 // LLM çıktılarında --- hep ayraç olarak kullanıldığı için bu özelliği kapatıyoruz;
@@ -30,7 +40,8 @@ export function normalizeMath(text) {
     .join('');
 }
 
-function CodeBlock({ children, ...rest }) {
+// eslint-disable-next-line no-unused-vars
+function CodeBlock({ children, node, ...rest }) {
   const { t } = useT();
   const preRef = useRef(null);
   const [copied, setCopied] = useState(false);
@@ -50,6 +61,9 @@ function CodeBlock({ children, ...rest }) {
     } catch {}
   };
 
+  // ```mermaid blokları diyagram olarak çizilir (mermaid yalnızca o an yüklenir)
+  if (lang === 'mermaid') return <MermaidBlock code={nodeText(children).replace(/\n$/, '')} />;
+
   return (
     <div className="code-block">
       <div className="code-bar">
@@ -66,6 +80,8 @@ function CodeBlock({ children, ...rest }) {
   );
 }
 
+// copyable=false (yazdırma/PDF dışa aktarımı, renderToStaticMarkup) kod bloklarını olduğu gibi
+// bırakır; mermaid blokları orada düz kod olarak görünür.
 export default function Markdown({ children, copyable = true }) {
   const components = copyable
     ? { a: (props) => <a {...props} target="_blank" rel="noreferrer" />, pre: CodeBlock }
@@ -76,7 +92,7 @@ export default function Markdown({ children, copyable = true }) {
       <ReactMarkdown
         // remarkBreaks: tek satır atlamaları da korunur (yapıştırılan metinde satırlar birleşmesin)
         remarkPlugins={[remarkGfm, remarkMath, remarkNoSetextHeadings, remarkBreaks]}
-        rehypePlugins={[[rehypeKatex, { throwOnError: false }], [rehypeHighlight, { detect: true, ignoreMissing: true }]]}
+        rehypePlugins={[[rehypeKatex, { throwOnError: false }], [rehypeHighlight, { detect: true, ignoreMissing: true, plainText: ['mermaid'] }]]}
         components={components}
       >
         {normalizeMath(children || '')}

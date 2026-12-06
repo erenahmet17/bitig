@@ -1,5 +1,9 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
+  FolderSync,
+  X,
+  TriangleAlert,
+  History,
   ChevronRight,
   BookOpen,
   Folder,
@@ -38,6 +42,24 @@ import { useInstallPrompt } from './install.js';
 import { ask, confirmDanger, toast } from './ui.jsx';
 import { evictPdf } from './pdf/pdfjs.js';
 import { t, useT } from './i18n.js';
+import './i18n/backup.js';
+import './backup.css';
+import {
+  KEEP,
+  FREQUENCIES,
+  initAutoBackup,
+  useAutoBackup,
+  chooseFolder,
+  setEnabled,
+  setFrequency,
+  setIncludePdfs,
+  grantPermission,
+  runBackup,
+  markManualBackup,
+  snoozeReminder,
+  reminderInfo,
+  timeAgo,
+} from './autobackup.js';
 
 export async function confirmDeleteSection(section) {
   const { ids, qaCount, pdfCount } = await collectSubtree(section.id);
@@ -88,6 +110,8 @@ export default function Sidebar({
   const { canInstall, install } = useInstallPrompt();
   const updateReady = useUpdateReady();
   const roots = tree.children.get(ROOT) || [];
+
+  useEffect(() => initAutoBackup(), []);
 
   const handleAdd = async (parentId, name) => {
     setEditing(null);
@@ -161,6 +185,7 @@ export default function Sidebar({
           <RefreshCw size={14} /> {t('sidebar.updateReady')} · <b>{t('sidebar.refresh')}</b>
         </button>
       )}
+      <BackupNotices hasData={roots.length > 0} />
       <div className="sidebar-foot">
         <Backup />
         <div className="sidebar-foot-right">
@@ -362,37 +387,272 @@ function TreeNode(props) {
   );
 }
 
+// Elle yedek ("Yedek al" ve hatırlatmadaki bağlantı): dosyayı indirir, zamanını kaydeder
+async function downloadBackup() {
+  let includePdfs = true;
+  const pdfs = await db.pdfs.toArray();
+  if (pdfs.length) {
+    const total = pdfs.reduce((s, p) => s + (p.size || 0), 0);
+    const mb = (total / 1024 / 1024).toFixed(1);
+    const choice = await ask({
+      title: t('backup.includePdfsTitle'),
+      message: t('backup.includePdfsMsg', { count: pdfs.length, mb }),
+      buttons: [
+        { label: t('common.cancel'), value: null },
+        { label: t('backup.withoutPdfs'), value: 'no' },
+        { label: t('backup.withPdfs'), value: 'yes', variant: 'primary' },
+      ],
+    });
+    if (!choice) return;
+    includePdfs = choice === 'yes';
+  }
+  const data = await exportAll({ includePdfs });
+  const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `${t('backup.filePrefix')}-${new Date().toISOString().slice(0, 10)}.json`;
+  a.click();
+  URL.revokeObjectURL(a.href);
+  markManualBackup().catch(() => {});
+  toast(t('backup.downloaded'));
+}
+
+// Kenar çubuğu altında, gerektiğinde görünen tek satırlık şerit:
+// klasör kayboldu / izin gerekiyor / (otomatik yedek kapalıysa) uzun süredir yedek yok
+function BackupNotices({ hasData }) {
+  const { lang, t } = useT();
+  const ab = useAutoBackup();
+  const [hidePermission, setHidePermission] = useState(false);
+
+  if (ab.supported && ab.enabled && ab.hasFolder) {
+    if (ab.lastError?.code === 'notFound') {
+      return (
+        <div className="backup-notice warn">
+          <button
+            className="backup-notice-main"
+            title={t('autobackup.folderMissing')}
+            onClick={async () => {
+              try {
+                if (await chooseFolder()) await runBackup({ reason: 'manual' });
+              } catch (e) {
+                toast(e.message, 'error');
+              }
+            }}
+          >
+            <TriangleAlert size={14} />
+            <span>
+              {t('autobackup.folderMissingBanner')} · <b>{t('autobackup.chooseAgain')}</b>
+            </span>
+          </button>
+        </div>
+      );
+    }
+    if (ab.blocked === 'permission' && !hidePermission) {
+      return (
+        <div className="backup-notice">
+          <button className="backup-notice-main" title={t('autobackup.grantHint')} onClick={() => grantPermission()}>
+            <FolderSync size={14} />
+            <span>
+              {t('autobackup.grantBanner')} · <b>{t('autobackup.grantAction')}</b>
+            </span>
+          </button>
+          <button className="backup-notice-x" title={t('autobackup.dismiss')} aria-label={t('autobackup.dismiss')} onClick={() => setHidePermission(true)}>
+            <X size={13} />
+          </button>
+        </div>
+      );
+    }
+    return null;
+  }
+
+  const r = reminderInfo(ab, hasData);
+  if (!r) return null;
+  return (
+    <div className="backup-notice subtle">
+      <button className="backup-notice-main" title={t('autobackup.reminderTitle')} onClick={downloadBackup}>
+        <History size={14} />
+        <span>
+          {r.last ? t('autobackup.reminder', { when: timeAgo(r.last, lang) }) : t('autobackup.reminderNever')} ·{' '}
+          <b>{t('autobackup.reminderAction')}</b>
+        </span>
+      </button>
+      <button className="backup-notice-x" title={t('autobackup.dismiss')} aria-label={t('autobackup.dismiss')} onClick={() => snoozeReminder()}>
+        <X size={13} />
+      </button>
+    </div>
+  );
+}
+
+// "Otomatik yedek" düğmesi ve açılır paneli
+function AutoBackupMenu() {
+  const { lang, t } = useT();
+  const ab = useAutoBackup();
+  const [open, setOpen] = useState(false);
+  const wrapRef = useRef(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e) => !wrapRef.current?.contains(e.target) && setOpen(false);
+    const onKey = (e) => e.key === 'Escape' && setOpen(false);
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [open]);
+
+  const act = async (fn) => {
+    try {
+      await fn();
+    } catch (e) {
+      toast(e?.message || String(e), 'error');
+    }
+  };
+
+  const backupNow = async () => {
+    const r = await runBackup({ reason: 'manual' });
+    if (r.ok && !r.skipped) toast(t('autobackup.done'));
+    else if (r.code === 'permission') toast(t('autobackup.permissionDenied'), 'error');
+    else if (r.code === 'notFound') toast(t('autobackup.folderMissing'), 'error');
+    else if (!r.ok) toast(t('autobackup.error', { msg: r.message || r.code }), 'error');
+  };
+
+  const attention = ab.supported && ab.enabled && (!ab.hasFolder || ab.blocked || ab.lastError);
+  const status = !ab.supported || !ab.enabled ? '' : attention ? 'warn' : 'on';
+  const err = ab.lastError;
+  const errText = !err
+    ? null
+    : err.code === 'notFound'
+      ? t('autobackup.folderMissing')
+      : err.code === 'permission'
+        ? t('autobackup.permissionDenied')
+        : t('autobackup.error', { msg: err.message || '' });
+  const needsGrant = ab.supported && ab.enabled && ab.hasFolder && ab.permission && ab.permission !== 'granted';
+
+  return (
+    <div ref={wrapRef} style={{ display: 'contents' }}>
+      <button
+        className={'icon-btn sm ab-trigger' + (open ? ' open' : '')}
+        onClick={() => setOpen((o) => !o)}
+        title={
+          t('autobackup.triggerTitle') +
+          (status === 'on' ? ` · ${t('autobackup.statusOn')}` : status === 'warn' ? ` · ${t('autobackup.statusAttention')}` : '')
+        }
+        aria-label={t('autobackup.triggerTitle')}
+        aria-expanded={open}
+      >
+        <FolderSync size={16} />
+        {status && <span className={'ab-dot ' + status} />}
+      </button>
+
+      {open && (
+        <div className="ab-pop" role="dialog" aria-label={t('autobackup.title')}>
+          <div className="ab-head">
+            <b>{t('autobackup.title')}</b>
+            <button className="icon-btn sm" onClick={() => setOpen(false)} title={t('common.close')} aria-label={t('common.close')}>
+              <X size={15} />
+            </button>
+          </div>
+
+          {!ab.supported ? (
+            <>
+              <p className="ab-text">{t('autobackup.unsupported')}</p>
+              {ab.lastManualBackupAt && (
+                <div className="ab-status">{t('autobackup.lastManual', { when: timeAgo(ab.lastManualBackupAt, lang) })}</div>
+              )}
+            </>
+          ) : (
+            <>
+              <label className="ab-row ab-check main">
+                <input
+                  type="checkbox"
+                  checked={!!ab.enabled}
+                  onChange={(e) => {
+                    const on = e.target.checked;
+                    // Klasör seçici/izin penceresi bu tıklamayla açılmalı (kullanıcı etkileşimi şartı)
+                    act(async () => (await setEnabled(on)) && on && toast(t('autobackup.enabled')));
+                  }}
+                />
+                <span>{t('autobackup.enable')}</span>
+              </label>
+
+              <div className="ab-row col">
+                <span className="ab-label">{t('autobackup.folder')}</span>
+                <div className="ab-row">
+                  <span className="ab-folder" title={ab.folderName || ''}>
+                    <FolderOpen size={14} />
+                    <span>{ab.folderName || t('autobackup.noFolder')}</span>
+                  </span>
+                  <button
+                    className="btn sm"
+                    onClick={() =>
+                      act(async () => {
+                        if ((await chooseFolder()) && ab.enabled) await backupNow();
+                      })
+                    }
+                  >
+                    {ab.hasFolder ? t('autobackup.changeFolder') : t('autobackup.chooseFolder')}
+                  </button>
+                </div>
+              </div>
+
+              <div className="ab-row col">
+                <span className="ab-label">{t('autobackup.frequency')}</span>
+                <div className="ab-seg" role="radiogroup" aria-label={t('autobackup.frequency')}>
+                  {FREQUENCIES.map((f) => (
+                    <button key={f} role="radio" aria-checked={ab.frequency === f} className={ab.frequency === f ? 'on' : ''} onClick={() => act(() => setFrequency(f))}>
+                      {t('autobackup.freq.' + f)}
+                    </button>
+                  ))}
+                </div>
+                <span className="ab-hint">{t('autobackup.freqHint.' + ab.frequency)}</span>
+              </div>
+
+              <label className="ab-row ab-check">
+                <input type="checkbox" checked={!!ab.includePdfs} onChange={(e) => act(() => setIncludePdfs(e.target.checked))} />
+                <span>
+                  {t('autobackup.includePdfs')}
+                  <span className="ab-hint">{t('autobackup.includePdfsHint')}</span>
+                </span>
+              </label>
+
+              <div className="ab-status">
+                <span>{ab.lastBackupAt ? t('autobackup.lastBackup', { when: timeAgo(ab.lastBackupAt, lang) }) : t('autobackup.never')}</span>
+                {ab.lastManualBackupAt && <span className="muted">{t('autobackup.lastManual', { when: timeAgo(ab.lastManualBackupAt, lang) })}</span>}
+                {errText && (
+                  <span className="ab-error">
+                    <TriangleAlert size={13} />
+                    <span>{errText}</span>
+                  </span>
+                )}
+                {needsGrant && (
+                  <>
+                    <span className="muted">{t('autobackup.grantHint')}</span>
+                    <button className="btn sm ab-grant" onClick={() => act(grantPermission)}>
+                      {t('autobackup.grant')}
+                    </button>
+                  </>
+                )}
+              </div>
+
+              <button className="btn primary sm ab-now" disabled={!ab.hasFolder || ab.running} onClick={() => act(backupNow)}>
+                {ab.running ? <RefreshCw size={14} className="ab-spin" /> : <FolderSync size={14} />}
+                {ab.running ? t('autobackup.running') : t('autobackup.backupNow')}
+              </button>
+              <p className="ab-note">{t('autobackup.keepNote', { n: ab.keep || KEEP })}</p>
+            </>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function Backup() {
   const { t } = useT();
   const fileRef = useRef(null);
-
-  const download = async () => {
-    let includePdfs = true;
-    const pdfs = await db.pdfs.toArray();
-    if (pdfs.length) {
-      const total = pdfs.reduce((s, p) => s + (p.size || 0), 0);
-      const mb = (total / 1024 / 1024).toFixed(1);
-      const choice = await ask({
-        title: t('backup.includePdfsTitle'),
-        message: t('backup.includePdfsMsg', { count: pdfs.length, mb }),
-        buttons: [
-          { label: t('common.cancel'), value: null },
-          { label: t('backup.withoutPdfs'), value: 'no' },
-          { label: t('backup.withPdfs'), value: 'yes', variant: 'primary' },
-        ],
-      });
-      if (!choice) return;
-      includePdfs = choice === 'yes';
-    }
-    const data = await exportAll({ includePdfs });
-    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = `${t('backup.filePrefix')}-${new Date().toISOString().slice(0, 10)}.json`;
-    a.click();
-    URL.revokeObjectURL(a.href);
-    toast(t('backup.downloaded'));
-  };
+  const download = downloadBackup;
 
   const upload = async (file) => {
     try {
@@ -422,6 +682,7 @@ function Backup() {
       <button className="btn ghost sm" onClick={() => fileRef.current?.click()} title={t('backup.restoreTitle')}>
         <Upload size={15} /> {t('backup.restore')}
       </button>
+      <AutoBackupMenu />
       <input
         ref={fileRef}
         type="file"

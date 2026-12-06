@@ -4,6 +4,7 @@ import { BookOpen, FolderTree, ClipboardPaste, Menu, Plus, PanelLeftOpen } from 
 import { db, ROOT } from './db.js';
 import Sidebar from './Sidebar.jsx';
 import SectionView from './SectionView.jsx';
+import Home from './Home.jsx';
 import { UIHost } from './ui.jsx';
 import SearchModal from './Search.jsx';
 import { useT } from './i18n.js';
@@ -148,6 +149,12 @@ export default function App() {
 
   if (!sections) return null;
 
+  // Ana sayfadan bir soruya git (aramadaki gibi: bölümü aç, soruyu göster)
+  const openQA = (qa) => {
+    select(qa.sectionId);
+    setFocus({ sectionId: qa.sectionId, qaId: qa.id, page: qa.page || null, key: Date.now() });
+  };
+
   const startAddCourse = () => {
     setCollapsed(false);
     setAddingCourse(true);
@@ -198,8 +205,10 @@ export default function App() {
             onExpand={(id) => toggleExpanded(id, true)}
             focus={focus?.sectionId === selected.id ? focus : null}
           />
+        ) : (tree.children.get(ROOT) || []).length > 0 ? (
+          <Home tree={tree} onSelect={select} onOpenQA={openQA} />
         ) : (
-          <Welcome hasCourses={(tree.children.get(ROOT) || []).length > 0} onAddCourse={startAddCourse} />
+          <Welcome hasCourses={false} onAddCourse={startAddCourse} />
         )}
       </main>
       {searchOpen && (
